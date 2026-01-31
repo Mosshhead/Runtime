@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link, useLocation } from "wouter";
-import { usePapers, useAnalyzePaper } from "@/hooks/use-papers";
+import { usePapers, useAnalyzePaper, useAnalyzeFile } from "@/hooks/use-papers";
 import { Navbar } from "@/components/Navbar";
 import { Loader } from "@/components/Loader";
 import { useToast } from "@/hooks/use-toast";
@@ -12,7 +12,10 @@ import {
   Sparkles, 
   Trash2, 
   Calendar,
-  Microscope
+  Microscope,
+  Upload,
+  FileUp,
+  X
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -21,7 +24,13 @@ export default function Home() {
   const { toast } = useToast();
   const { data: papers, isLoading } = usePapers();
   const { mutate: analyze, isPending: isAnalyzing } = useAnalyzePaper();
+  const { mutate: analyzeFile, isPending: isAnalyzingFile } = useAnalyzeFile();
   const [inputText, setInputText] = useState("");
+  const [inputMode, setInputMode] = useState<"text" | "file">("text");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isProcessing = isAnalyzing || isAnalyzingFile;
 
   const handleAnalyze = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,6 +56,62 @@ export default function Home() {
         });
       }
     });
+  };
+
+  const handleFileUpload = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      toast({
+        title: "No file selected",
+        description: "Please select a PDF or Word file to analyze.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    analyzeFile(selectedFile, {
+      onSuccess: (data) => {
+        toast({ title: "Analysis Complete", description: "Your document has been processed." });
+        setSelectedFile(null);
+        setLocation(`/paper/${data.id}`);
+      },
+      onError: (err) => {
+        toast({ 
+          title: "Analysis Failed", 
+          description: err.message, 
+          variant: "destructive" 
+        });
+      }
+    });
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const validTypes = [
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword",
+        "text/plain"
+      ];
+      if (!validTypes.includes(file.type)) {
+        toast({
+          title: "Invalid file type",
+          description: "Please upload a PDF, Word (.docx), or text file.",
+          variant: "destructive"
+        });
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        toast({
+          title: "File too large",
+          description: "Maximum file size is 20MB.",
+          variant: "destructive"
+        });
+        return;
+      }
+      setSelectedFile(file);
+    }
   };
 
   return (
@@ -90,7 +155,7 @@ export default function Home() {
             transition={{ delay: 0.2 }}
             className="text-xl text-muted-foreground font-light mb-12 max-w-2xl mx-auto"
           >
-            Paste your research paper abstract or full text below. 
+            Paste your research paper or upload a PDF/Word file. 
             We'll extract key insights, methodologies, and visualize the concepts instantly.
           </motion.p>
           
@@ -101,32 +166,132 @@ export default function Home() {
             transition={{ delay: 0.3 }}
             className="glass-card rounded-2xl p-2 max-w-2xl mx-auto"
           >
-            <form onSubmit={handleAnalyze} className="relative">
-              <textarea 
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder="Paste research text here..."
-                className="w-full h-32 md:h-40 bg-transparent border-none resize-none p-4 text-foreground placeholder:text-muted-foreground/50 focus:ring-0 focus:outline-none font-mono text-sm"
-              />
-              <div className="flex justify-between items-center px-4 pb-2 border-t border-white/5 pt-3">
-                <span className="text-xs text-muted-foreground">
-                  {inputText.length} chars
-                </span>
-                <button
-                  type="submit"
-                  disabled={isAnalyzing || !inputText.trim()}
-                  className="px-6 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40"
+            {/* Mode Tabs */}
+            <div className="flex gap-2 p-2 mb-2">
+              <button
+                type="button"
+                onClick={() => setInputMode("text")}
+                data-testid="button-mode-text"
+                className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${
+                  inputMode === "text" 
+                    ? "bg-primary text-primary-foreground" 
+                    : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
+                }`}
+              >
+                <FileText className="w-4 h-4" />
+                Paste Text
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputMode("file")}
+                data-testid="button-mode-file"
+                className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${
+                  inputMode === "file" 
+                    ? "bg-primary text-primary-foreground" 
+                    : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
+                }`}
+              >
+                <Upload className="w-4 h-4" />
+                Upload File
+              </button>
+            </div>
+
+            {inputMode === "text" ? (
+              <form onSubmit={handleAnalyze} className="relative">
+                <textarea 
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder="Paste research text here..."
+                  data-testid="input-text"
+                  className="w-full h-32 md:h-40 bg-transparent border-none resize-none p-4 text-foreground placeholder:text-muted-foreground/50 focus:ring-0 focus:outline-none font-mono text-sm"
+                />
+                <div className="flex justify-between items-center px-4 pb-2 border-t border-white/5 pt-3">
+                  <span className="text-xs text-muted-foreground">
+                    {inputText.length} chars
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={isProcessing || !inputText.trim()}
+                    data-testid="button-analyze-text"
+                    className="px-6 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40"
+                  >
+                    {isProcessing ? (
+                      <>Processing...</>
+                    ) : (
+                      <>
+                        Analyze Now <Microscope className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleFileUpload} className="relative">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileSelect}
+                  accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                  className="hidden"
+                  data-testid="input-file"
+                />
+                
+                <div 
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-32 md:h-40 flex flex-col items-center justify-center cursor-pointer border-2 border-dashed border-white/10 rounded-xl m-2 hover:border-primary/50 transition-colors"
                 >
-                  {isAnalyzing ? (
-                    <>Processing...</>
+                  {selectedFile ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="flex items-center gap-3 px-4 py-2 bg-secondary/50 rounded-lg">
+                        <FileUp className="w-5 h-5 text-primary" />
+                        <span className="text-sm font-medium">{selectedFile.name}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedFile(null);
+                          }}
+                          data-testid="button-remove-file"
+                          className="p-1 hover:bg-destructive/20 rounded"
+                        >
+                          <X className="w-4 h-4 text-muted-foreground" />
+                        </button>
+                      </div>
+                      <span className="text-xs text-muted-foreground">
+                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                      </span>
+                    </div>
                   ) : (
                     <>
-                      Analyze Now <Microscope className="w-4 h-4" />
+                      <Upload className="w-8 h-8 text-muted-foreground mb-2" />
+                      <span className="text-sm text-muted-foreground">
+                        Click to upload PDF, Word, or text file
+                      </span>
+                      <span className="text-xs text-muted-foreground/50 mt-1">
+                        Max 20MB
+                      </span>
                     </>
                   )}
-                </button>
-              </div>
-            </form>
+                </div>
+                
+                <div className="flex justify-end px-4 pb-2 border-t border-white/5 pt-3">
+                  <button
+                    type="submit"
+                    disabled={isProcessing || !selectedFile}
+                    data-testid="button-analyze-file"
+                    className="px-6 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40"
+                  >
+                    {isProcessing ? (
+                      <>Processing...</>
+                    ) : (
+                      <>
+                        Analyze File <Microscope className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
           </motion.div>
           
           {/* Subtle background text */}
@@ -139,7 +304,7 @@ export default function Home() {
 
         {/* Loading State Overlay */}
         <AnimatePresence>
-          {isAnalyzing && (
+          {isProcessing && (
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
