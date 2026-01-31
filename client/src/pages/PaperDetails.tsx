@@ -4,6 +4,7 @@ import { usePaper, useDeletePaper } from "@/hooks/use-papers";
 import { Navbar } from "@/components/Navbar";
 import { GraphView } from "@/components/GraphView";
 import { Loader } from "@/components/Loader";
+import { AIChatDialog } from "@/components/AIChatDialog";
 import { 
   ArrowLeft, 
   Trash2, 
@@ -253,9 +254,7 @@ export default function PaperDetails() {
                 <p className="text-sm text-muted-foreground mb-4">
                   The AI can explain specific concepts in simpler terms.
                 </p>
-                <button className="w-full py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg font-medium text-sm transition-colors">
-                  Ask AI Assistant
-                </button>
+                <AIChatDialog paperId={id} paperTitle={paper.title} />
               </div>
             </div>
           </div>

@@ -151,5 +151,57 @@ export async function registerRoutes(
     res.status(204).send();
   });
 
+  // AI Chat about a specific paper
+  app.post("/api/papers/:id/chat", async (req, res) => {
+    try {
+      const paperId = Number(req.params.id);
+      const { message } = req.body;
+
+      if (!message || typeof message !== "string") {
+        return res.status(400).json({ message: "Message is required" });
+      }
+
+      const paper = await storage.getPaper(paperId);
+      if (!paper) {
+        return res.status(404).json({ message: "Paper not found" });
+      }
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-5.2",
+        messages: [
+          {
+            role: "system",
+            content: `You are a helpful research assistant. You are helping the user understand the following academic paper:
+
+Title: ${paper.title}
+
+Summary: ${paper.summary}
+
+Keywords: ${paper.keywords?.join(", ")}
+
+Methods: ${paper.methods?.join("; ")}
+
+Conclusions: ${paper.conclusions?.join("; ")}
+
+Full Content:
+${paper.originalContent.substring(0, 8000)}
+
+Answer the user's questions about this paper in a clear, helpful way. If asked about concepts, explain them simply. If asked about specific sections, reference the content above.`
+          },
+          {
+            role: "user",
+            content: message
+          }
+        ],
+      });
+
+      const reply = response.choices[0].message.content || "I couldn't generate a response.";
+      res.json({ reply });
+    } catch (err) {
+      console.error("Chat error:", err);
+      res.status(500).json({ message: "Failed to process chat message" });
+    }
+  });
+
   return httpServer;
 }
