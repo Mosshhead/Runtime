@@ -1,38 +1,32 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { papers, type InsertPaper, type Paper } from "@shared/schema";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getPapers(): Promise<Paper[]>;
+  getPaper(id: number): Promise<Paper | undefined>;
+  createPaper(paper: InsertPaper): Promise<Paper>;
+  deletePaper(id: number): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getPapers(): Promise<Paper[]> {
+    return await db.select().from(papers).orderBy(desc(papers.createdAt));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getPaper(id: number): Promise<Paper | undefined> {
+    const [paper] = await db.select().from(papers).where(eq(papers.id, id));
+    return paper;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createPaper(insertPaper: InsertPaper): Promise<Paper> {
+    const [paper] = await db.insert(papers).values(insertPaper).returning();
+    return paper;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async deletePaper(id: number): Promise<void> {
+    await db.delete(papers).where(eq(papers.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
